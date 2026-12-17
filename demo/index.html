@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b5fff">
+<title>HXWRT — HX21 Router</title>
+<meta name="description" content="HXWRT advanced OpenWrt interface demo for the HX21 router.">
+<link rel="icon" href="icon.svg?v=1" type="image/svg+xml">
+<link rel="manifest" href="manifest.json?v=1">
+<link rel="stylesheet" href="styles.css?v=1">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<div class="shell">
+  <aside class="sidebar" id="sidebar" aria-label="Primary">
+    <div class="brand">
+      <img src="icon.svg?v=1" alt="" width="40" height="40">
+      <div><strong>HXWRT</strong><span>HX21 · Filogic 820</span></div>
+      <button class="icon-btn only-mobile" id="closeNav" aria-label="Close menu">×</button>
+    </div>
+    <div class="wan-pill" id="wanPill"><span class="dot ok" aria-hidden="true"></span><span id="wanPillText">Internet online</span></div>
+    <nav id="nav" aria-label="Router sections"></nav>
+    <div class="side-foot">
+      <div class="mini"><span>Uptime</span><strong id="sideUptime">—</strong></div>
+      <div class="mini"><span>Firmware</span><strong>HXWRT 1.0.0</strong></div>
+      <p class="demo-note">Demo mode — seeded data, nothing touches a real router.</p>
+    </div>
+  </aside>
+  <div class="scrim" id="scrim" hidden></div>
+
+  <div class="content">
+    <header class="topbar">
+      <button class="icon-btn only-mobile" id="openNav" aria-label="Open menu" aria-expanded="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+      </button>
+      <div class="title-wrap"><h1 id="pageTitle">Dashboard</h1><p id="pageSub">Your network at a glance</p></div>
+      <div class="top-actions">
+        <span class="chip chip-live" id="liveChip"><span class="dot ok"></span>Live</span>
+        <button class="btn ghost" id="pauseBtn" type="button">Pause</button>
+        <button class="icon-btn" id="themeBtn" type="button" aria-label="Toggle dark mode" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5Z"/></svg>
+        </button>
+        <div class="avatar" aria-label="Signed in as admin">A</div>
+      </div>
+    </header>
+
+    <main id="main" tabindex="-1">
+      <!-- DASHBOARD -->
+      <section class="view active" data-view="dashboard" aria-labelledby="pageTitle">
+        <div class="hero card">
+          <div class="hero-main">
+            <div class="hero-status"><span class="dot ok big"></span><div><strong id="heroStatus">Connected to the internet</strong><span id="heroDetail">WAN · DHCP · 203.0.113.42</span></div></div>
+            <div class="hero-rates">
+              <div><span>Download</span><strong id="rateDown">—</strong></div>
+              <div><span>Upload</span><strong id="rateUp">—</strong></div>
+              <div><span>Latency</span><strong id="ratePing">—</strong></div>
+              <div><span>Clients</span><strong id="rateClients">—</strong></div>
+            </div>
+          </div>
+          <div class="hero-actions">
+            <button class="btn primary" data-goto="system" data-action="speedtest" type="button">Run speed test</button>
+            <button class="btn" data-goto="wifi" type="button">Wi-Fi settings</button>
+            <button class="btn" id="reconnectBtn" type="button">Reconnect WAN</button>
+          </div>
+        </div>
+
+        <div class="grid cols-3">
+          <article class="card span-2">
+            <div class="card-head"><h2>Traffic</h2><div class="legend"><span class="lg down"></span>Download <span class="lg up"></span>Upload
+              <select id="trafficRange" aria-label="Traffic range"><option value="live">Live</option><option value="hour">Last hour</option><option value="day">Last 24 hours</option></select></div></div>
+            <canvas id="trafficChart" height="220" role="img" aria-label="Live download and upload traffic graph"></canvas>
+            <div class="stat-row" id="trafficStats"></div>
+          </article>
+          <article class="card">
+            <div class="card-head"><h2>Router health</h2><span class="chip" id="healthChip">—</span></div>
+            <div class="gauges" id="gauges"></div>
+            <ul class="kv" id="sysKv"></ul>
+          </article>
+        </div>
+
+        <div class="grid cols-3">
+          <article class="card">
+            <div class="card-head"><h2>Wi-Fi bands</h2><button class="link" data-goto="wifi" type="button">Manage</button></div>
+            <div id="bandList"></div>
+          </article>
+          <article class="card span-2">
+            <div class="card-head"><h2>Top clients by bandwidth</h2><button class="link" data-goto="clients" type="button">All clients</button></div>
+            <div id="topClients"></div>
+          </article>
+        </div>
+
+        <div class="grid cols-3">
+          <article class="card"><div class="card-head"><h2>Ports</h2></div><div class="ports" id="ports"></div><p class="hint">LAN1–LAN3 + WAN, all Gigabit. Link speed shown per port.</p></article>
+          <article class="card"><div class="card-head"><h2>Protection</h2></div><ul class="kv" id="protectKv"></ul></article>
+          <article class="card"><div class="card-head"><h2>Recent events</h2></div><ul class="events" id="events"></ul></article>
+        </div>
+      </section>
+
+      <!-- CLIENTS -->
+      <section class="view" data-view="clients">
+        <div class="card">
+          <div class="card-head wrap"><h2>Connected devices</h2><span class="chip" id="clientCount"></span></div>
+          <div class="toolbar">
+            <label class="search"><span class="sr">Search clients</span><input id="clientSearch" type="search" placeholder="Search name, IP, MAC, type…" autocomplete="off"></label>
+            <select id="clientFilter" aria-label="Filter clients">
+              <option value="all">All connections</option><option value="online">Online</option><option value="wifi5">5 GHz</option>
+              <option value="wifi24">2.4 GHz</option><option value="wired">Wired</option><option value="guest">Guest</option><option value="blocked">Blocked</option>
+            </select>
+            <select id="clientSort" aria-label="Sort clients">
+              <option value="download">Sort: download</option><option value="upload">Sort: upload</option>
+              <option value="usage">Sort: total usage</option><option value="signal">Sort: signal</option><option value="name">Sort: name</option>
+            </select>
+          </div>
+          <div class="table-wrap"><table class="table" id="clientTable">
+            <thead><tr><th>Device</th><th>Connection</th><th>IP / MAC</th><th>Signal</th><th>Download</th><th>Upload</th><th>Usage today</th><th>Actions</th></tr></thead>
+            <tbody></tbody>
+          </table></div>
+          <p class="hint" id="clientEmpty" hidden>No devices match your search.</p>
+        </div>
+        <div class="card"><div class="card-head"><h2>Bandwidth share</h2></div><div id="shareBars"></div></div>
+      </section>
+
+      <!-- WIFI -->
+      <section class="view" data-view="wifi">
+        <div class="grid cols-2" id="wifiCards"></div>
+        <div class="card">
+          <div class="card-head"><h2>Channel advisor</h2><button class="btn small" id="rescanBtn" type="button">Rescan neighbours</button></div>
+          <p class="hint">Neighbouring networks scored by overlap and signal. Lower interference is better.</p>
+          <div id="channelAdvice"></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2>Advanced radio</h2></div>
+          <div class="form-grid">
+            <label>Band steering <select id="bandSteering"><option>On — prefer 5 GHz</option><option>On — balanced</option><option>Off</option></select></label>
+            <label>Transmit power <select id="txPower"><option>High</option><option>Medium</option><option>Low</option></select></label>
+            <label class="switch-row"><span>OFDMA</span><input type="checkbox" class="switch" checked data-toast="OFDMA"></label>
+            <label class="switch-row"><span>MU-MIMO</span><input type="checkbox" class="switch" checked data-toast="MU-MIMO"></label>
+            <label class="switch-row"><span>Airtime fairness</span><input type="checkbox" class="switch" checked data-toast="Airtime fairness"></label>
+            <label class="switch-row"><span>802.11r fast roaming</span><input type="checkbox" class="switch" data-toast="Fast roaming"></label>
+          </div>
+          <button class="btn primary save" data-save="Advanced radio settings saved" type="button">Save radio settings</button>
+        </div>
+      </section>
+
+      <!-- PARENTAL -->
+      <section class="view" data-view="parental">
+        <div class="card">
+          <div class="card-head wrap"><h2>Parental controls</h2>
+            <label class="switch-row inline"><span>Enabled</span><input type="checkbox" class="switch" id="parentalMaster" checked></label></div>
+          <p class="hint">Schedules pause the internet for a device or group. Overnight windows (for example 21:30–07:00) are supported.</p>
+          <div id="parentalRules"></div>
+          <form id="parentalForm" class="form-grid" novalidate>
+            <label>Device <select id="pfDevice" required></select></label>
+            <label>Pause from <input id="pfStart" type="time" value="21:30" required></label>
+            <label>Resume at <input id="pfEnd" type="time" value="07:00" required></label>
+            <label>Days <select id="pfDays"><option value="daily">Every day</option><option value="weekdays">Weekdays</option><option value="weekend">Weekend</option></select></label>
+            <button class="btn primary" type="submit">Add schedule</button>
+          </form>
+        </div>
+        <div class="card"><div class="card-head"><h2>Content filtering</h2></div>
+          <div class="form-grid">
+            <label class="switch-row"><span>Block adult content (DNS)</span><input type="checkbox" class="switch" checked data-toast="Adult-content filter"></label>
+            <label class="switch-row"><span>Safe search</span><input type="checkbox" class="switch" checked data-toast="Safe search"></label>
+            <label class="switch-row"><span>Block VPN bypass for kids group</span><input type="checkbox" class="switch" data-toast="VPN bypass block"></label>
+            <label>Daily limit (kids group) <select id="dailyLimit"><option>No limit</option><option>2 hours</option><option selected>4 hours</option><option>6 hours</option></select></label>
+          </div>
+          <button class="btn primary save" data-save="Content filtering saved" type="button">Save filtering</button>
+        </div>
+      </section>
+
+      <!-- VPN -->
+      <section class="view" data-view="vpn">
+        <div class="grid cols-2">
+          <article class="card">
+            <div class="card-head"><h2>WireGuard server</h2><label class="switch-row inline"><span>On</span><input type="checkbox" class="switch vpn-toggle" data-vpn="WireGuard server" checked></label></div>
+            <ul class="kv"><li><span>Endpoint</span><strong>home.example.net:51820</strong></li><li><span>Peers</span><strong id="wgPeers">3</strong></li><li><span>Handshake</span><strong>42 seconds ago</strong></li></ul>
+            <div id="wgPeerList"></div>
+            <form id="wgForm" class="inline-form"><label class="sr" for="wgName">Peer name</label><input id="wgName" placeholder="New peer name, e.g. Tablet" required><button class="btn primary" type="submit">Add peer</button></form>
+            <p class="hint">Adding a peer generates a config and QR code on a real device. Demo keeps it in memory.</p>
+          </article>
+          <article class="card">
+            <div class="card-head"><h2>OpenVPN server</h2><label class="switch-row inline"><span>On</span><input type="checkbox" class="switch vpn-toggle" data-vpn="OpenVPN server"></label></div>
+            <div class="form-grid">
+              <label>Protocol <select><option>UDP</option><option>TCP</option></select></label>
+              <label>Port <input type="number" value="1194" min="1" max="65535" class="port-input"></label>
+              <label>Cipher <select><option>AES-256-GCM</option><option>ChaCha20-Poly1305</option></select></label>
+              <label class="switch-row"><span>LAN access for VPN clients</span><input type="checkbox" class="switch" checked data-toast="VPN LAN access"></label>
+            </div>
+            <button class="btn primary save" data-save="OpenVPN settings saved" type="button">Save OpenVPN</button>
+          </article>
+        </div>
+        <div class="card">
+          <div class="card-head wrap"><h2>VPN client (route devices through a tunnel)</h2><span class="chip" id="vpnClientChip">Disconnected</span></div>
+          <div class="form-grid">
+            <label>Provider profile <select id="vpnProfile"><option>WireGuard — Amsterdam</option><option>WireGuard — Singapore</option><option>OpenVPN — Frankfurt</option></select></label>
+            <label>Route <select id="vpnRoute"><option>Selected devices only</option><option>All devices</option><option>Guest network only</option></select></label>
+            <label class="switch-row"><span>Kill switch</span><input type="checkbox" class="switch" checked data-toast="VPN kill switch"></label>
+            <label class="switch-row"><span>DNS through tunnel</span><input type="checkbox" class="switch" checked data-toast="Tunnel DNS"></label>
+          </div>
+          <button class="btn primary" id="vpnConnect" type="button">Connect</button>
+        </div>
+      </section>
+
+      <!-- AD-BLOCK / DNS -->
+      <section class="view" data-view="dns">
+        <div class="grid cols-3" id="dnsStats"></div>
+        <div class="card">
+          <div class="card-head wrap"><h2>Ad-block &amp; DNS</h2><label class="switch-row inline"><span>Blocking</span><input type="checkbox" class="switch" id="adblockToggle" checked></label></div>
+          <div class="form-grid">
+            <label>Upstream DNS <select id="dnsUpstream"><option>Cloudflare (1.1.1.1)</option><option>Quad9 (9.9.9.9)</option><option>Google (8.8.8.8)</option><option>ISP default</option><option>Custom…</option></select></label>
+            <label>Custom DNS IP <input id="dnsCustom" placeholder="1.1.1.1" inputmode="decimal"></label>
+            <label class="switch-row"><span>DNS over HTTPS</span><input type="checkbox" class="switch" checked data-toast="DNS over HTTPS"></label>
+            <label class="switch-row"><span>Force DNS (block bypass)</span><input type="checkbox" class="switch" checked data-toast="Force DNS"></label>
+            <label class="switch-row"><span>Block tracking domains</span><input type="checkbox" class="switch" checked data-toast="Tracker blocking"></label>
+            <label class="switch-row"><span>Block malware domains</span><input type="checkbox" class="switch" checked data-toast="Malware blocking"></label>
+          </div>
+          <div id="blocklists"></div>
+          <form id="allowForm" class="inline-form"><label class="sr" for="allowDomain">Allowlist domain</label><input id="allowDomain" placeholder="Allowlist a domain, e.g. example.com"><button class="btn" type="submit">Allow</button></form>
+          <div class="chips" id="allowChips"></div>
+          <button class="btn primary save" data-save="DNS settings saved" type="button">Save DNS settings</button>
+        </div>
+      </section>
+
+      <!-- QOS -->
+      <section class="view" data-view="qos">
+        <div class="card">
+          <div class="card-head wrap"><h2>QoS / SQM</h2><label class="switch-row inline"><span>Enabled</span><input type="checkbox" class="switch" id="qosToggle" checked></label></div>
+          <p class="hint">Smart Queue Management (CAKE) keeps latency low while the link is busy. Set limits slightly below your real line speed.</p>
+          <div class="form-grid">
+            <label>Download limit (Mbps) <input id="qosDown" type="number" value="280" min="1" max="1000"></label>
+            <label>Upload limit (Mbps) <input id="qosUp" type="number" value="95" min="1" max="1000"></label>
+            <label>Queue discipline <select id="qosAlgo"><option>CAKE</option><option>FQ-CoDel</option></select></label>
+            <label>Mode <select><option>Per-device fairness</option><option>Priority classes</option></select></label>
+          </div>
+          <h3>Device priority weights</h3>
+          <div id="qosDevices"></div>
+          <div class="stat-row" id="qosSummary"></div>
+          <button class="btn primary save" data-save="QoS settings saved and applied" type="button">Apply QoS</button>
+        </div>
+      </section>
+
+      <!-- STORAGE -->
+      <section class="view" data-view="storage">
+        <div class="grid cols-2">
+          <article class="card"><div class="card-head"><h2>USB storage</h2><span class="chip ok-chip">Mounted</span></div>
+            <div id="usbInfo"></div>
+            <div class="form-grid">
+              <label class="switch-row"><span>SMB file sharing</span><input type="checkbox" class="switch" checked data-toast="SMB sharing"></label>
+              <label class="switch-row"><span>DLNA media server</span><input type="checkbox" class="switch" data-toast="DLNA server"></label>
+              <label class="switch-row"><span>FTP server</span><input type="checkbox" class="switch" data-toast="FTP server"></label>
+              <label>Share access <select><option>Read / write (password)</option><option>Read only</option><option>Guest read only</option></select></label>
+            </div>
+            <button class="btn" id="ejectBtn" type="button">Safely eject</button>
+            <button class="btn primary save" data-save="Storage sharing saved" type="button">Save sharing</button>
+          </article>
+          <article class="card"><div class="card-head"><h2>Internal flash</h2></div><div id="flashInfo"></div>
+            <p class="hint">128 MB NAND. Overlay holds packages and settings; keep headroom for upgrades.</p>
+            <button class="btn" data-toast-btn="Package list refreshed (demo)" type="button">Check package updates</button>
+          </article>
+        </div>
+      </section>
+
+      <!-- FIREWALL -->
+      <section class="view" data-view="firewall">
+        <div class="card">
+          <div class="card-head wrap"><h2>Port forwarding</h2><span class="chip" id="pfCount"></span></div>
+          <div class="table-wrap"><table class="table" id="pfTable"><thead><tr><th>Name</th><th>Protocol</th><th>External</th><th>Internal</th><th>Enabled</th><th></th></tr></thead><tbody></tbody></table></div>
+          <form id="pfForm" class="form-grid" novalidate>
+            <label>Name <input id="pfName" placeholder="e.g. Game server" required></label>
+            <label>Protocol <select id="pfProto"><option value="tcp">TCP</option><option value="udp">UDP</option><option value="both">TCP + UDP</option></select></label>
+            <label>External port <input id="pfExt" placeholder="8080 or 8000-8010" required></label>
+            <label>Internal IP <input id="pfIp" placeholder="192.168.1.50" required></label>
+            <label>Internal port <input id="pfInt" type="number" placeholder="80" required></label>
+            <button class="btn primary" type="submit">Add rule</button>
+          </form>
+          <p class="form-error" id="pfError" role="alert"></p>
+        </div>
+        <div class="card"><div class="card-head"><h2>Firewall</h2></div>
+          <div class="form-grid">
+            <label class="switch-row"><span>Block WAN ping</span><input type="checkbox" class="switch" checked data-toast="WAN ping block"></label>
+            <label class="switch-row"><span>SPI firewall</span><input type="checkbox" class="switch" checked data-toast="SPI firewall"></label>
+            <label class="switch-row"><span>UPnP</span><input type="checkbox" class="switch" data-toast="UPnP"></label>
+            <label class="switch-row"><span>DMZ host</span><input type="checkbox" class="switch" data-toast="DMZ"></label>
+            <label>DMZ IP <input id="dmzIp" placeholder="192.168.1.60"></label>
+            <label>IPv6 firewall <select><option>Strict</option><option>Balanced</option></select></label>
+          </div>
+          <button class="btn primary save" data-save="Firewall settings saved" type="button">Save firewall</button>
+        </div>
+      </section>
+
+      <!-- DDNS -->
+      <section class="view" data-view="ddns">
+        <div class="card">
+          <div class="card-head wrap"><h2>Dynamic DNS</h2><span class="chip ok-chip" id="ddnsChip">Updated 4 min ago</span></div>
+          <form id="ddnsForm" class="form-grid" novalidate>
+            <label>Provider <select id="ddnsProvider"><option>Duck DNS</option><option>No-IP</option><option>DynDNS</option><option>Cloudflare</option></select></label>
+            <label>Hostname <input id="ddnsHost" value="home.example.net" required></label>
+            <label>Username <input id="ddnsUser" value="demo-user" autocomplete="off"></label>
+            <label>Password / token <input id="ddnsPass" type="password" value="demo-token" autocomplete="off"></label>
+            <label class="switch-row"><span>Update IPv6 too</span><input type="checkbox" class="switch" checked data-toast="DDNS IPv6"></label>
+            <label>Check interval <select><option>Every 5 minutes</option><option>Every 15 minutes</option><option>Hourly</option></select></label>
+            <button class="btn primary" type="submit">Save &amp; update now</button>
+          </form>
+          <ul class="kv"><li><span>Current WAN IP</span><strong>203.0.113.42</strong></li><li><span>Last result</span><strong id="ddnsResult">Success — IP unchanged</strong></li></ul>
+        </div>
+      </section>
+
+      <!-- MULTI-WAN -->
+      <section class="view" data-view="multiwan">
+        <div class="grid cols-2" id="wanCards"></div>
+        <div class="card"><div class="card-head"><h2>Failover policy</h2></div>
+          <div class="form-grid">
+            <label>Mode <select id="mwMode"><option>Failover (primary + backup)</option><option>Load balance</option><option>Primary only</option></select></label>
+            <label>Health-check target <input id="mwTarget" value="1.1.1.1"></label>
+            <label>Check interval (seconds) <input type="number" value="10" min="3" max="120"></label>
+            <label>Failures before switch <input type="number" value="3" min="1" max="10"></label>
+            <label class="switch-row"><span>Automatic failback</span><input type="checkbox" class="switch" checked data-toast="Automatic failback"></label>
+            <label class="switch-row"><span>USB tethering as backup</span><input type="checkbox" class="switch" data-toast="USB tethering backup"></label>
+          </div>
+          <button class="btn primary save" data-save="Multi-WAN policy saved" type="button">Save policy</button>
+          <button class="btn" id="failoverTest" type="button">Simulate failover</button>
+        </div>
+      </section>
+
+      <!-- SYSTEM -->
+      <section class="view" data-view="system">
+        <div class="grid cols-2">
+          <article class="card"><div class="card-head"><h2>Speed test</h2></div>
+            <div class="speed"><div><span>Download</span><strong id="stDown">—</strong></div><div><span>Upload</span><strong id="stUp">—</strong></div><div><span>Ping</span><strong id="stPing">—</strong></div></div>
+            <div class="progress" aria-hidden="true"><span id="stBar"></span></div>
+            <p class="hint" id="stStatus">Measures from the router itself, so Wi-Fi does not skew results.</p>
+            <button class="btn primary" id="speedBtn" type="button">Start speed test</button>
+          </article>
+          <article class="card"><div class="card-head"><h2>LED &amp; buttons</h2></div>
+            <div class="form-grid">
+              <label>LED mode <select id="ledMode"><option>On</option><option>Off</option><option>Night mode (off 23:00–07:00)</option><option>Blink on traffic</option></select></label>
+              <label>Brightness <input type="range" id="ledBright" min="0" max="100" value="70"></label>
+              <label class="switch-row"><span>WPS button</span><input type="checkbox" class="switch" data-toast="WPS button"></label>
+              <label class="switch-row"><span>Reset button (hold 10s)</span><input type="checkbox" class="switch" checked data-toast="Reset button"></label>
+            </div>
+            <button class="btn primary save" data-save="LED settings saved" type="button">Save LED</button>
+          </article>
+          <article class="card"><div class="card-head"><h2>Reboot schedule</h2><label class="switch-row inline"><span>On</span><input type="checkbox" class="switch" id="rebootToggle" checked></label></div>
+            <div class="form-grid">
+              <label>Time <input type="time" id="rebootTime" value="04:30"></label>
+              <label>Days <select id="rebootDays"><option value="daily">Every day</option><option value="weekdays">Weekdays</option><option value="weekend">Weekend</option><option value="weekly">Weekly (Sunday)</option></select></label>
+            </div>
+            <p class="hint" id="rebootNext"></p>
+            <button class="btn primary" id="rebootSave" type="button">Save schedule</button>
+            <button class="btn danger" id="rebootNow" type="button">Reboot now</button>
+          </article>
+          <article class="card"><div class="card-head"><h2>Wake-on-LAN</h2></div>
+            <form id="wolForm" class="inline-form" novalidate>
+              <label class="sr" for="wolMac">MAC address</label><input id="wolMac" placeholder="AA:BB:CC:DD:EE:FF" value="8C:3B:AD:12:44:90">
+              <button class="btn primary" type="submit">Wake device</button>
+            </form>
+            <div id="wolList"></div>
+          </article>
+          <article class="card"><div class="card-head"><h2>Backup &amp; restore</h2></div>
+            <p class="hint">Export every setting as one archive. Restoring replaces current settings.</p>
+            <button class="btn primary" id="backupBtn" type="button">Download backup</button>
+            <label class="btn file-btn">Restore from file<input type="file" id="restoreFile" accept=".tar,.gz,.json" hidden></label>
+            <button class="btn danger" id="factoryBtn" type="button">Factory reset</button>
+            <p class="hint" id="backupInfo">Last backup: never (demo)</p>
+          </article>
+          <article class="card"><div class="card-head"><h2>Firmware</h2><span class="chip ok-chip">Up to date</span></div>
+            <ul class="kv"><li><span>Current</span><strong>HXWRT 1.0.0 (OpenWrt-based)</strong></li><li><span>Kernel</span><strong>6.6.x</strong></li><li><span>Target</span><strong>mediatek/filogic · MT7981B</strong></li></ul>
+            <button class="btn" id="fwCheck" type="button">Check for updates</button>
+            <label class="btn file-btn">Upload firmware<input type="file" id="fwFile" accept=".bin,.img" hidden></label>
+            <label class="switch-row"><span>Keep settings on upgrade</span><input type="checkbox" class="switch" checked data-toast="Keep settings on upgrade"></label>
+          </article>
+        </div>
+        <div class="card"><div class="card-head"><h2>System health &amp; logs</h2><button class="btn small" id="logRefresh" type="button">Refresh</button></div>
+          <div class="grid cols-3" id="healthCards"></div>
+          <pre class="log" id="sysLog" aria-label="System log"></pre>
+        </div>
+        <div class="card"><div class="card-head"><h2>Administration</h2></div>
+          <form id="adminForm" class="form-grid" novalidate>
+            <label>Router name <input id="routerName" value="HX21 Home"></label>
+            <label>Timezone <select><option>Asia/Dhaka (UTC+6)</option><option>UTC</option><option>Asia/Kolkata (UTC+5:30)</option></select></label>
+            <label>New admin password <input type="password" id="adminPass" placeholder="At least 8 characters" autocomplete="new-password"></label>
+            <label class="switch-row"><span>HTTPS admin access</span><input type="checkbox" class="switch" checked data-toast="HTTPS admin"></label>
+            <label class="switch-row"><span>SSH access (LAN only)</span><input type="checkbox" class="switch" checked data-toast="SSH access"></label>
+            <button class="btn primary" type="submit">Save administration</button>
+          </form>
+        </div>
+      </section>
+    </main>
+    <footer class="foot">HXWRT demo · HX21 (MT7981B, 256 MB RAM, 128 MB NAND, Wi-Fi 6 AX3000) · Seeded data only</footer>
+  </div>
+</div>
+
+<div class="toasts" id="toasts" aria-live="polite" aria-atomic="false"></div>
+<div class="modal-backdrop" id="modalBackdrop" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <h2 id="modalTitle">Confirm</h2><p id="modalBody"></p>
+    <div class="modal-actions"><button class="btn" id="modalCancel" type="button">Cancel</button><button class="btn danger" id="modalOk" type="button">Confirm</button></div>
+  </div>
+</div>
+<script src="logic.js?v=1"></script>
+<script src="app.js?v=1"></script>
+</body>
+</html>

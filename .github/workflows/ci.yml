@@ -1,0 +1,19 @@
+name: CI
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node: [20, 22]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - run: npm run check
+      - run: npm test
+      - name: Shell syntax
+        run: for f in scripts/*.sh packages/hxwrt-core/files/usr/libexec/rpcd/hxwrt packages/hxwrt-core/files/usr/sbin/hxwrt-cli packages/hxwrt-core/files/etc/init.d/hxwrt; do sh -n "$f"; done
+      - name: Demo assets relative
+        run: "! grep -E '(src|href)=\"/' demo/index.html"

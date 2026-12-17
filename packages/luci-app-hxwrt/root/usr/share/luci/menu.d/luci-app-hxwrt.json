@@ -1,0 +1,96 @@
+{
+    "admin/hxwrt": {
+        "action": {
+            "path": "admin/hxwrt/dashboard",
+            "type": "alias"
+        },
+        "depends": {
+            "acl": [
+                "luci-app-hxwrt"
+            ],
+            "uci": {
+                "hxwrt": true
+            }
+        },
+        "order": 35,
+        "title": "HXWRT"
+    },
+    "admin/hxwrt/clients": {
+        "action": {
+            "path": "hxwrt/clients",
+            "type": "view"
+        },
+        "depends": {
+            "acl": [
+                "luci-app-hxwrt"
+            ]
+        },
+        "order": 20,
+        "title": "Clients"
+    },
+    "admin/hxwrt/dashboard": {
+        "action": {
+            "path": "hxwrt/dashboard",
+            "type": "view"
+        },
+        "depends": {
+            "acl": [
+                "luci-app-hxwrt"
+            ]
+        },
+        "order": 10,
+        "title": "Dashboard"
+    },
+    "admin/hxwrt/parental": {
+        "action": {
+            "path": "hxwrt/parental",
+            "type": "view"
+        },
+        "depends": {
+            "acl": [
+                "luci-app-hxwrt"
+            ]
+        },
+        "order": 40,
+        "title": "Parental Controls"
+    },
+    "admin/hxwrt/qos": {
+        "action": {
+            "path": "hxwrt/qos",
+            "type": "view"
+        },
+        "depends": {
+            "acl": [
+                "luci-app-hxwrt"
+            ]
+        },
+        "order": 50,
+        "title": "QoS"
+    },
+    "admin/hxwrt/system": {
+        "action": {
+            "path": "hxwrt/system",
+            "type": "view"
+        },
+        "depends": {
+            "acl": [
+                "luci-app-hxwrt"
+            ]
+        },
+        "order": 60,
+        "title": "System"
+    },
+    "admin/hxwrt/vpn": {
+        "action": {
+            "path": "hxwrt/vpn",
+            "type": "view"
+        },
+        "depends": {
+            "acl": [
+                "luci-app-hxwrt"
+            ]
+        },
+        "order": 30,
+        "title": "VPN"
+    }
+}

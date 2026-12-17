@@ -1,0 +1,15 @@
+{# HXWRT sidebar menu. LuCI supplies the node tree; HXWRT entries are
+   pinned first so the flagship pages are always one tap away. #}
+<ul>
+  <li class="hx-nav-section">HXWRT</li>
+  <li><a href="{{ url('admin/hxwrt/dashboard') }}">Dashboard</a></li>
+  <li><a href="{{ url('admin/hxwrt/clients') }}">Clients</a></li>
+  <li><a href="{{ url('admin/hxwrt/vpn') }}">VPN</a></li>
+  <li><a href="{{ url('admin/hxwrt/parental') }}">Parental Controls</a></li>
+  <li><a href="{{ url('admin/hxwrt/qos') }}">QoS</a></li>
+  <li><a href="{{ url('admin/hxwrt/system') }}">System</a></li>
+  <li class="hx-nav-section">OpenWrt</li>
+  <li><a href="{{ url('admin/status') }}">Status</a></li>
+  <li><a href="{{ url('admin/network') }}">Network</a></li>
+  <li><a href="{{ url('admin/system') }}">System Settings</a></li>
+</ul>

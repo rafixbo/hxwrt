@@ -1,0 +1,43 @@
+# Build output
+bin/
+build/
+dist/
+out/
+*.ipk
+*.apk
+*.tar.gz
+*.img
+*.bin
+
+# OpenWrt SDK / build trees
+openwrt-sdk-*/
+staging_dir/
+tmp/
+
+# Node / UI tooling
+node_modules/
+.npm/
+coverage/
+.cache/
+
+# Editors and OS
+.vscode/
+.idea/
+*.swp
+*~
+.DS_Store
+Thumbs.db
+
+# Local config and secrets — never commit these
+.env
+.env.*
+*.key
+*.pem
+*.crt
+credentials*
+secrets*
+
+# Router backups may contain passwords and keys
+backup-*.tar.gz
+*-backup.tar.gz
+sysupgrade-*.tar.gz

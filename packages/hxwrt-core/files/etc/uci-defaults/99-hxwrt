@@ -1,0 +1,20 @@
+#!/bin/sh
+# First-boot defaults for HXWRT. Runs once, then OpenWrt deletes it.
+# Only fills in missing values; never overwrites user settings and
+# never touches network, wireless, or firewall configuration.
+
+uci -q get hxwrt.core >/dev/null || uci set hxwrt.core='hxwrt'
+uci -q get hxwrt.core.enabled >/dev/null || uci set hxwrt.core.enabled='1'
+uci -q get hxwrt.core.device_name >/dev/null || uci set hxwrt.core.device_name='HX21'
+uci -q get hxwrt.core.theme >/dev/null || uci set hxwrt.core.theme='hxwrt'
+
+# Register the theme with LuCI if it is installed, without forcing it:
+# the user picks it under System > System > Language and Style.
+if [ -d /www/luci-static/hxwrt ]; then
+	uci -q get luci.themes.HXWRT >/dev/null || \
+		uci set luci.themes.HXWRT='/luci-static/hxwrt'
+	uci -q commit luci
+fi
+
+uci -q commit hxwrt
+exit 0

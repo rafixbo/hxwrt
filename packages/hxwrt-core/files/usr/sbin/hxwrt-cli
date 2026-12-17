@@ -1,0 +1,109 @@
+#!/bin/sh
+# HXWRT command line tool for Imou HX21.
+# Talks to the hxwrt rpcd object via ubus when available, otherwise
+# calls the backend executable directly (useful before rpcd reloads).
+# It never flashes firmware and never reboots the router.
+
+BACKEND="${HXWRT_BACKEND:-/usr/libexec/rpcd/hxwrt}"
+VERSION="1.0.0"
+
+usage() {
+	cat <<'EOF'
+Usage: hxwrt-cli <command> [arguments]
+
+Commands:
+  status                     Router status as JSON
+  clients                    Connected DHCP clients as JSON
+  traffic                    Per-interface traffic counters as JSON
+  health                     Health checks and score as JSON
+  led                        List LEDs
+  led <name> on|off          Switch an LED on or off
+  led <name> <0-255>         Set LED brightness
+  schedule                   Show the reboot schedule
+  schedule on HH:MM [days]   Enable scheduled reboot (days: 0-6 list or *)
+  schedule off               Disable scheduled reboot
+  wol <mac> [interface]      Send a Wake-on-LAN magic packet
+  speedtest                  Explain the speed test stub (no fake numbers)
+  backup                     Backup readiness information
+  version                    Print HXWRT version
+  help                       This help
+
+HXWRT never flashes firmware. Use LuCI System > Backup / Flash
+Firmware yourself if you ever decide to upgrade.
+EOF
+}
+
+call_backend() {
+	# call_backend <method> <json>
+	if [ -z "$HXWRT_NO_UBUS" ] && command -v ubus >/dev/null 2>&1 && ubus list hxwrt >/dev/null 2>&1; then
+		ubus call hxwrt "$1" "$2"
+	elif [ -x "$BACKEND" ]; then
+		printf '%s' "$2" | "$BACKEND" call "$1"
+	else
+		echo "hxwrt-cli: backend not found at $BACKEND" >&2
+		return 1
+	fi
+}
+
+json_escape() {
+	printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g'
+}
+
+cmd="${1:-help}"
+[ $# -gt 0 ] && shift
+
+case "$cmd" in
+	status|clients|traffic|health|backup_info)
+		call_backend "$cmd" '{}'
+		;;
+	backup)
+		call_backend backup_info '{}'
+		;;
+	speedtest)
+		call_backend speedtest_stub '{}'
+		;;
+	led)
+		if [ $# -eq 0 ]; then
+			call_backend led '{}'
+		elif [ $# -eq 2 ]; then
+			case "$2" in
+				on|off)
+					call_backend led "{\"name\":\"$(json_escape "$1")\",\"action\":\"$2\"}"
+					;;
+				*[!0-9]*)
+					echo "hxwrt-cli: brightness must be on, off, or 0-255" >&2; exit 2 ;;
+				*)
+					call_backend led "{\"name\":\"$(json_escape "$1")\",\"action\":\"set\",\"brightness\":$2}"
+					;;
+			esac
+		else
+			echo "Usage: hxwrt-cli led [<name> on|off|<0-255>]" >&2; exit 2
+		fi
+		;;
+	schedule)
+		case "${1:-show}" in
+			show) call_backend reboot_schedule '{}' ;;
+			off) call_backend reboot_schedule '{"enabled":false}' ;;
+			on)
+				[ -n "$2" ] || { echo "Usage: hxwrt-cli schedule on HH:MM [days]" >&2; exit 2; }
+				call_backend reboot_schedule "{\"enabled\":true,\"time\":\"$(json_escape "$2")\",\"days\":\"$(json_escape "${3:-*}")\"}"
+				;;
+			*) echo "Usage: hxwrt-cli schedule [show|on HH:MM [days]|off]" >&2; exit 2 ;;
+		esac
+		;;
+	wol)
+		[ -n "$1" ] || { echo "Usage: hxwrt-cli wol <mac> [interface]" >&2; exit 2; }
+		call_backend wol "{\"mac\":\"$(json_escape "$1")\",\"interface\":\"$(json_escape "${2:-}")\"}"
+		;;
+	version|--version|-V)
+		echo "hxwrt-cli $VERSION (Imou HX21, mediatek/filogic)"
+		;;
+	help|--help|-h)
+		usage
+		;;
+	*)
+		echo "hxwrt-cli: unknown command '$cmd'" >&2
+		usage >&2
+		exit 2
+		;;
+esac

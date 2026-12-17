@@ -1,0 +1,35 @@
+{
+    "luci-app-hxwrt": {
+        "description": "Grant access to HXWRT views and the hxwrt rpcd object",
+        "read": {
+            "ubus": {
+                "hxwrt": [
+                    "status",
+                    "clients",
+                    "traffic",
+                    "health",
+                    "led",
+                    "reboot_schedule",
+                    "wol",
+                    "speedtest_stub",
+                    "backup_info"
+                ]
+            },
+            "uci": [
+                "hxwrt"
+            ]
+        },
+        "write": {
+            "ubus": {
+                "hxwrt": [
+                    "led",
+                    "reboot_schedule",
+                    "wol"
+                ]
+            },
+            "uci": [
+                "hxwrt"
+            ]
+        }
+    }
+}

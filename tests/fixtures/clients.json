@@ -1,0 +1,1 @@
+{"clients":[{"hostname":"phone","ip":"192.168.1.101","lease_expiry":1893456000,"mac":"aa:bb:cc:dd:ee:01","online":true},{"hostname":"laptop","ip":"192.168.1.102","lease_expiry":1893456000,"mac":"aa:bb:cc:dd:ee:02","online":false}]}

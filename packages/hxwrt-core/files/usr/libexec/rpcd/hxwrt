@@ -1,0 +1,345 @@
+#!/bin/sh
+# HXWRT rpcd backend for Imou HX21 (MT7981B, mediatek/filogic).
+# rpcd exec plugin protocol:
+#   hxwrt list          -> JSON describing methods and arguments
+#   hxwrt call <method> -> JSON arguments on stdin, JSON result on stdout
+# Read-only by default. The only writes are LED brightness, the marked
+# HXWRT reboot cron line, and a Wake-on-LAN magic packet. This script
+# never flashes firmware, never reboots, and never stops any service.
+
+VERSION="1.0.0"
+CRON_FILE="${HXWRT_CRON_FILE:-/etc/crontabs/root}"
+LEASES_FILE="${HXWRT_LEASES_FILE:-/tmp/dhcp.leases}"
+LED_DIR="${HXWRT_LED_DIR:-/sys/class/leds}"
+
+# --- helpers ---------------------------------------------------------------
+
+json_escape() {
+	# Escape a string for inclusion inside a JSON string literal.
+	printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' | tr -d '\000-\037'
+}
+
+arg_string() {
+	# arg_string <json> <key> -> value or empty. Uses jsonfilter when
+	# present (OpenWrt), falls back to a strict sed extraction so the
+	# backend also works in a plain POSIX test environment.
+	_json="$1"; _key="$2"
+	if command -v jsonfilter >/dev/null 2>&1; then
+		printf '%s' "$_json" | jsonfilter -e "@.$_key" 2>/dev/null
+	else
+		printf '%s' "$_json" | sed -n "s/.*\"$_key\"[[:space:]]*:[[:space:]]*\"\([^\"]*\)\".*/\1/p" | head -n 1
+	fi
+}
+
+arg_number() {
+	_json="$1"; _key="$2"
+	if command -v jsonfilter >/dev/null 2>&1; then
+		printf '%s' "$_json" | jsonfilter -e "@.$_key" 2>/dev/null
+	else
+		printf '%s' "$_json" | sed -n "s/.*\"$_key\"[[:space:]]*:[[:space:]]*\(-*[0-9][0-9]*\).*/\1/p" | head -n 1
+	fi
+}
+
+arg_bool() {
+	_json="$1"; _key="$2"
+	if command -v jsonfilter >/dev/null 2>&1; then
+		printf '%s' "$_json" | jsonfilter -e "@.$_key" 2>/dev/null
+	else
+		printf '%s' "$_json" | sed -n "s/.*\"$_key\"[[:space:]]*:[[:space:]]*\(true\|false\).*/\1/p" | head -n 1
+	fi
+}
+
+uci_get() {
+	# uci_get <section.option> <default>
+	if command -v uci >/dev/null 2>&1; then
+		_v="$(uci -q get "hxwrt.$1" 2>/dev/null)"
+		[ -n "$_v" ] && { printf '%s' "$_v"; return; }
+	fi
+	printf '%s' "$2"
+}
+
+error_json() {
+	printf '{"error":"%s","code":%s}\n' "$(json_escape "$1")" "${2:-1}"
+}
+
+is_mac() {
+	case "$1" in
+		[0-9a-fA-F][0-9a-fA-F]:[0-9a-fA-F][0-9a-fA-F]:[0-9a-fA-F][0-9a-fA-F]:[0-9a-fA-F][0-9a-fA-F]:[0-9a-fA-F][0-9a-fA-F]:[0-9a-fA-F][0-9a-fA-F]) return 0 ;;
+		*) return 1 ;;
+	esac
+}
+
+is_time_hhmm() {
+	case "$1" in
+		[0-2][0-9]:[0-5][0-9]) ;;
+		*) return 1 ;;
+	esac
+	_h="${1%%:*}"
+	[ "$_h" -le 23 ] 2>/dev/null
+}
+
+# --- methods ---------------------------------------------------------------
+
+method_status() {
+	_hostname="$(cat /proc/sys/kernel/hostname 2>/dev/null || echo HX21)"
+	_board="$(cat /tmp/sysinfo/board_name 2>/dev/null || echo unknown)"
+	_model="$(cat /tmp/sysinfo/model 2>/dev/null || echo 'Imou HX21')"
+	_release="unknown"; _target="mediatek/filogic"
+	if [ -r /etc/openwrt_release ]; then
+		_release="$(sed -n "s/^DISTRIB_RELEASE='\(.*\)'/\1/p" /etc/openwrt_release | head -n 1)"
+		_t="$(sed -n "s/^DISTRIB_TARGET='\(.*\)'/\1/p" /etc/openwrt_release | head -n 1)"
+		[ -n "$_t" ] && _target="$_t"
+		[ -n "$_release" ] || _release="unknown"
+	fi
+	_uptime="$(cut -d. -f1 /proc/uptime 2>/dev/null || echo 0)"
+	_load="$(cut -d' ' -f1-3 /proc/loadavg 2>/dev/null || echo '0 0 0')"
+	_l1="$(printf '%s' "$_load" | cut -d' ' -f1)"
+	_l5="$(printf '%s' "$_load" | cut -d' ' -f2)"
+	_l15="$(printf '%s' "$_load" | cut -d' ' -f3)"
+	_mem_total="$(awk '/^MemTotal:/ {print $2}' /proc/meminfo 2>/dev/null || echo 0)"
+	_mem_avail="$(awk '/^MemAvailable:/ {print $2}' /proc/meminfo 2>/dev/null || echo 0)"
+	[ -n "$_mem_total" ] || _mem_total=0
+	[ -n "$_mem_avail" ] || _mem_avail=0
+	_temp="null"
+	for _z in /sys/class/thermal/thermal_zone*/temp; do
+		[ -r "$_z" ] || continue
+		_raw="$(cat "$_z" 2>/dev/null)"
+		case "$_raw" in ''|*[!0-9-]*) continue ;; esac
+		_temp="$(awk -v v="$_raw" 'BEGIN { printf "%.1f", v / 1000 }')"
+		break
+	done
+	_pkg="none"
+	command -v apk >/dev/null 2>&1 && _pkg="apk"
+	[ "$_pkg" = "none" ] && command -v opkg >/dev/null 2>&1 && _pkg="opkg"
+	printf '{"version":"%s","hostname":"%s","board":"%s","model":"%s","openwrt_release":"%s","target":"%s","package_manager":"%s","uptime_seconds":%s,"load":[ %s, %s, %s ],"memory_total_kb":%s,"memory_available_kb":%s,"temperature_celsius":%s,"enabled":%s}\n' \
+		"$VERSION" "$(json_escape "$_hostname")" "$(json_escape "$_board")" \
+		"$(json_escape "$_model")" "$(json_escape "$_release")" \
+		"$(json_escape "$_target")" "$_pkg" "${_uptime:-0}" \
+		"${_l1:-0}" "${_l5:-0}" "${_l15:-0}" "$_mem_total" "$_mem_avail" \
+		"$_temp" "$([ "$(uci_get core.enabled 1)" = "1" ] && echo true || echo false)"
+}
+
+method_clients() {
+	# Merge DHCP leases (expiry mac ip hostname clientid) with ARP state.
+	_first=1
+	printf '{"clients":['
+	if [ -r "$LEASES_FILE" ]; then
+		while read -r _expiry _mac _ip _host _cid; do
+			[ -n "$_mac" ] || continue
+			is_mac "$_mac" || continue
+			[ "$_host" = "*" ] && _host=""
+			_online=false
+			if [ -r /proc/net/arp ]; then
+				awk -v ip="$_ip" '$1 == ip && $3 != "0x0" { found=1 } END { exit !found }' /proc/net/arp 2>/dev/null && _online=true
+			fi
+			[ "$_first" = "1" ] || printf ','
+			_first=0
+			printf '{"mac":"%s","ip":"%s","hostname":"%s","lease_expiry":%s,"online":%s}' \
+				"$(json_escape "$_mac")" "$(json_escape "$_ip")" \
+				"$(json_escape "$_host")" "${_expiry:-0}" "$_online"
+		done < "$LEASES_FILE"
+	fi
+	printf ']}\n'
+}
+
+method_traffic() {
+	_first=1
+	printf '{"interfaces":['
+	if [ -r /proc/net/dev ]; then
+		while IFS= read -r _line; do
+			case "$_line" in *:* ) ;; *) continue ;; esac
+			_iface="$(printf '%s' "$_line" | cut -d: -f1 | tr -d ' ')"
+			[ "$_iface" = "lo" ] && continue
+			_rest="$(printf '%s' "$_line" | cut -d: -f2-)"
+			# shellcheck disable=SC2086
+			set -- $_rest
+			_rx="${1:-0}"; _rxp="${2:-0}"; _tx="${9:-0}"; _txp="${10:-0}"
+			[ "$_first" = "1" ] || printf ','
+			_first=0
+			printf '{"name":"%s","rx_bytes":%s,"rx_packets":%s,"tx_bytes":%s,"tx_packets":%s}' \
+				"$(json_escape "$_iface")" "$_rx" "$_rxp" "$_tx" "$_txp"
+		done < /proc/net/dev
+	fi
+	printf ']}\n'
+}
+
+method_health() {
+	_dns=false; _wan=false; _dhcp=false; _time_ok=false
+	[ -s /etc/resolv.conf ] && _dns=true
+	if command -v ip >/dev/null 2>&1; then
+		ip route show default 2>/dev/null | grep -q '^default' && _wan=true
+	elif grep -q '^00000000' /proc/net/route 2>/dev/null; then
+		_wan=true
+	fi
+	[ -r "$LEASES_FILE" ] && _dhcp=true
+	_year="$(date +%Y 2>/dev/null || echo 1970)"
+	[ "$_year" -ge 2024 ] 2>/dev/null && _time_ok=true
+	_disk="$(df /overlay 2>/dev/null | awk 'NR==2 {gsub(/%/,"",$5); print $5}')"
+	[ -n "$_disk" ] || _disk="$(df / 2>/dev/null | awk 'NR==2 {gsub(/%/,"",$5); print $5}')"
+	[ -n "$_disk" ] || _disk=0
+	_score=0
+	[ "$_dns" = true ] && _score=$((_score + 25))
+	[ "$_wan" = true ] && _score=$((_score + 25))
+	[ "$_dhcp" = true ] && _score=$((_score + 25))
+	[ "$_time_ok" = true ] && _score=$((_score + 25))
+	printf '{"score":%s,"dns_configured":%s,"default_route":%s,"dhcp_leases_present":%s,"clock_sane":%s,"overlay_used_percent":%s}\n' \
+		"$_score" "$_dns" "$_wan" "$_dhcp" "$_time_ok" "$_disk"
+}
+
+method_led() {
+	_input="$1"
+	_name="$(arg_string "$_input" name)"
+	_action="$(arg_string "$_input" action)"
+	_brightness="$(arg_number "$_input" brightness)"
+	if [ -z "$_name" ] && [ -z "$_action" ]; then
+		# List mode.
+		_first=1
+		printf '{"leds":['
+		if [ -d "$LED_DIR" ]; then
+			for _d in "$LED_DIR"/*; do
+				[ -d "$_d" ] || continue
+				_n="$(basename "$_d")"
+				_b="$(cat "$_d/brightness" 2>/dev/null || echo 0)"
+				_max="$(cat "$_d/max_brightness" 2>/dev/null || echo 255)"
+				_trig="$(sed -n 's/.*\[\([^]]*\)\].*/\1/p' "$_d/trigger" 2>/dev/null)"
+				[ "$_first" = "1" ] || printf ','
+				_first=0
+				printf '{"name":"%s","brightness":%s,"max_brightness":%s,"trigger":"%s"}' \
+					"$(json_escape "$_n")" "${_b:-0}" "${_max:-255}" "$(json_escape "${_trig:-none}")"
+			done
+		fi
+		printf ']}\n'
+		return
+	fi
+	# Set mode: strict name validation, no path traversal.
+	case "$_name" in ''|*/*|*..*|*[!A-Za-z0-9:_-]*) error_json "invalid led name" 2; return ;; esac
+	case "$_action" in on) _brightness=255 ;; off) _brightness=0 ;; set|'') ;; *) error_json "invalid led action" 2; return ;; esac
+	case "$_brightness" in ''|*[!0-9]*) error_json "brightness must be an integer 0-255" 2; return ;; esac
+	[ "$_brightness" -le 255 ] || { error_json "brightness must be an integer 0-255" 2; return; }
+	_path="$LED_DIR/$_name/brightness"
+	[ -e "$_path" ] || { error_json "led not found" 3; return; }
+	if ! printf '%s' "$_brightness" > "$_path" 2>/dev/null; then
+		error_json "cannot write led brightness" 4; return
+	fi
+	printf '{"ok":true,"name":"%s","brightness":%s}\n' "$(json_escape "$_name")" "$_brightness"
+}
+
+method_reboot_schedule() {
+	_input="$1"
+	_enabled="$(arg_bool "$_input" enabled)"
+	_time="$(arg_string "$_input" time)"
+	_days="$(arg_string "$_input" days)"
+	if [ -z "$_enabled" ] && [ -z "$_time" ]; then
+		_cur_enabled="$(uci_get schedule.reboot_enabled 0)"
+		_cur_time="$(uci_get schedule.reboot_time 04:30)"
+		_cur_days="$(uci_get schedule.reboot_days 0)"
+		printf '{"enabled":%s,"time":"%s","days":"%s"}\n' \
+			"$([ "$_cur_enabled" = "1" ] && echo true || echo false)" \
+			"$(json_escape "$_cur_time")" "$(json_escape "$_cur_days")"
+		return
+	fi
+	[ -n "$_time" ] || _time="$(uci_get schedule.reboot_time 04:30)"
+	is_time_hhmm "$_time" || { error_json "time must be HH:MM" 2; return; }
+	case "$_days" in '' ) _days="*" ;; [0-6]|[0-6],[0-6]|[0-6],[0-6],[0-6]|'*') ;; *) error_json "days must be 0-6 list or *" 2; return ;; esac
+	_hour="${_time%%:*}"; _min="${_time##*:}"
+	# Strip leading zeros for cron, keep a single zero.
+	_hour="$(printf '%s' "$_hour" | sed 's/^0*//')"; [ -n "$_hour" ] || _hour=0
+	_min="$(printf '%s' "$_min" | sed 's/^0*//')"; [ -n "$_min" ] || _min=0
+	_dir="$(dirname "$CRON_FILE")"
+	mkdir -p "$_dir" 2>/dev/null || { error_json "cannot create cron directory" 4; return; }
+	_tmp="$(mktemp 2>/dev/null || echo /tmp/hxwrt-cron.$$)"
+	if [ -r "$CRON_FILE" ]; then
+		grep -v '# hxwrt-reboot$' "$CRON_FILE" > "$_tmp" 2>/dev/null || : > "$_tmp"
+	else
+		: > "$_tmp"
+	fi
+	if [ "$_enabled" = "true" ]; then
+		printf '%s %s * * %s /sbin/reboot # hxwrt-reboot\n' "$_min" "$_hour" "$_days" >> "$_tmp"
+	fi
+	if ! cat "$_tmp" > "$CRON_FILE" 2>/dev/null; then
+		rm -f "$_tmp"; error_json "cannot write crontab" 4; return
+	fi
+	rm -f "$_tmp"
+	if command -v uci >/dev/null 2>&1; then
+		uci -q set "hxwrt.schedule.reboot_enabled=$([ "$_enabled" = "true" ] && echo 1 || echo 0)" 2>/dev/null
+		uci -q set "hxwrt.schedule.reboot_time=$_time" 2>/dev/null
+		uci -q set "hxwrt.schedule.reboot_days=$_days" 2>/dev/null
+		uci -q commit hxwrt 2>/dev/null
+	fi
+	printf '{"ok":true,"enabled":%s,"time":"%s","days":"%s"}\n' \
+		"$([ "$_enabled" = "true" ] && echo true || echo false)" \
+		"$(json_escape "$_time")" "$(json_escape "$_days")"
+}
+
+method_wol() {
+	_input="$1"
+	_mac="$(arg_string "$_input" mac)"
+	_iface="$(arg_string "$_input" interface)"
+	is_mac "$_mac" || { error_json "mac must look like aa:bb:cc:dd:ee:ff" 2; return; }
+	case "$_iface" in ''|*[!A-Za-z0-9_.-]*) [ -z "$_iface" ] || { error_json "invalid interface" 2; return; } ;; esac
+	if command -v etherwake >/dev/null 2>&1; then
+		if [ -n "$_iface" ]; then etherwake -i "$_iface" "$_mac" 2>/dev/null; else etherwake "$_mac" 2>/dev/null; fi
+		_rc=$?
+	elif command -v wol >/dev/null 2>&1; then
+		wol "$_mac" 2>/dev/null; _rc=$?
+	else
+		error_json "etherwake is not installed; install the etherwake package to use Wake-on-LAN" 5
+		return
+	fi
+	[ "$_rc" = "0" ] || { error_json "wake-on-lan failed" 4; return; }
+	printf '{"ok":true,"mac":"%s","interface":"%s"}\n' "$(json_escape "$_mac")" "$(json_escape "$_iface")"
+}
+
+method_speedtest_stub() {
+	# Deliberate stub: a real speed test burns bandwidth and needs a
+	# chosen server. Report link state only, never fake numbers.
+	_iface="$(uci_get qos.interface wan)"
+	printf '{"stub":true,"available":false,"interface":"%s","message":"Speed test is not bundled. Install a speed test package and run it from the CLI; HXWRT never reports invented throughput."}\n' \
+		"$(json_escape "$_iface")"
+}
+
+method_backup_info() {
+	_count=0; _bytes=0
+	if [ -d /etc/config ]; then
+		for _f in /etc/config/*; do
+			[ -f "$_f" ] || continue
+			_count=$((_count + 1))
+			_sz="$(wc -c < "$_f" 2>/dev/null | tr -d ' ')"
+			_bytes=$((_bytes + ${_sz:-0}))
+		done
+	fi
+	_sysupgrade=false
+	command -v sysupgrade >/dev/null 2>&1 && _sysupgrade=true
+	printf '{"config_files":%s,"config_bytes":%s,"sysupgrade_available":%s,"backup_command":"sysupgrade -b /tmp/backup.tar.gz","note":"HXWRT only reports backup readiness; it never flashes firmware."}\n' \
+		"$_count" "$_bytes" "$_sysupgrade"
+}
+
+# --- dispatch --------------------------------------------------------------
+
+case "$1" in
+	list)
+		cat <<'EOF'
+{"status":{},"clients":{},"traffic":{},"health":{},"led":{"name":"str","action":"str","brightness":"int"},"reboot_schedule":{"enabled":"bool","time":"str","days":"str"},"wol":{"mac":"str","interface":"str"},"speedtest_stub":{},"backup_info":{}}
+EOF
+		;;
+	call)
+		_input="$(cat)"
+		[ -n "$_input" ] || _input='{}'
+		case "$2" in
+			status) method_status ;;
+			clients) method_clients ;;
+			traffic) method_traffic ;;
+			health) method_health ;;
+			led) method_led "$_input" ;;
+			reboot_schedule) method_reboot_schedule "$_input" ;;
+			wol) method_wol "$_input" ;;
+			speedtest_stub) method_speedtest_stub ;;
+			backup_info) method_backup_info ;;
+			*) error_json "unknown method" 6 ;;
+		esac
+		;;
+	*)
+		echo "Usage: $0 {list|call <method>}" >&2
+		exit 1
+		;;
+esac

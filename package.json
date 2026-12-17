@@ -1,0 +1,1 @@
+{"name":"hxwrt","version":"1.0.0","private":true,"description":"Advanced OpenWrt UI and packages for the Imou HX21 router","license":"MIT","scripts":{"test":"node --test tests/*.test.js","check":"node --check demo/app.js && node --check demo/logic.js && node --check demo/sw.js"}}

@@ -1,0 +1,48 @@
+# HXWRT configuration for Imou HX21 (MT7981B, mediatek/filogic)
+# Edit through LuCI (HXWRT menu) or with uci, then commit:
+#   uci set hxwrt.core.enabled='1' && uci commit hxwrt
+
+config hxwrt 'core'
+	option enabled '1'
+	option device_name 'HX21'
+	option theme 'hxwrt'
+	option language 'auto'
+
+config dashboard 'dashboard'
+	option refresh_interval '5'
+	option show_clients '1'
+	option show_traffic '1'
+	option show_temperature '1'
+
+config led 'led'
+	option mode 'auto'
+	option brightness '255'
+	option night_off '0'
+	option night_start '23:00'
+	option night_end '07:00'
+
+config schedule 'schedule'
+	option reboot_enabled '0'
+	option reboot_time '04:30'
+	option reboot_days '0'
+
+config parental 'parental'
+	option enabled '0'
+	option default_policy 'allow'
+	option bedtime_enabled '0'
+	option bedtime_start '22:00'
+	option bedtime_end '07:00'
+
+config qos 'qos'
+	option enabled '0'
+	option download_mbps '100'
+	option upload_mbps '20'
+	option mode 'cake'
+	option prioritize_gaming '1'
+	option prioritize_calls '1'
+
+config vpn 'vpn'
+	option enabled '0'
+	option protocol 'wireguard'
+	option kill_switch '0'
+	option dns_leak_protection '1'

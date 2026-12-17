@@ -1,0 +1,1 @@
+{"background_color":"#0a1220","description":"Advanced OpenWrt interface for the HX21 router (demo).","display":"standalone","icons":[{"purpose":"any","sizes":"any","src":"icon.svg?v=1","type":"image/svg+xml"}],"name":"HXWRT Router","scope":"./","short_name":"HXWRT","start_url":"./index.html","theme_color":"#0b5fff"}

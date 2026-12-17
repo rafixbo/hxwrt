@@ -1,0 +1,1 @@
+{"board":"imou,hx21","enabled":true,"hostname":"HX21","load":[0.42,0.31,0.2],"memory_available_kb":262144,"memory_total_kb":524288,"model":"Imou HX21","openwrt_release":"25.12.0","package_manager":"apk","target":"mediatek/filogic","temperature_celsius":52.3,"uptime_seconds":86400,"version":"1.0.0"}

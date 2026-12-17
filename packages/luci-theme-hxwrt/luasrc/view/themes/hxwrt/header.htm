@@ -1,0 +1,22 @@
+<%#
+  HXWRT theme header (Lua fallback for older LuCI).
+  The ucode template under ucode/template/themes/hxwrt/ is preferred
+  on OpenWrt 24.10 and 25.12; this file keeps the theme loadable if
+  a build still resolves Lua view templates.
+-%>
+<!DOCTYPE html>
+<html lang="<%=luci.i18n.context.lang or 'en'%>">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HXWRT</title>
+<link rel="stylesheet" href="<%=media%>/cascade.css">
+<link rel="icon" href="<%=media%>/logo.svg" type="image/svg+xml">
+</head>
+<body class="hxwrt">
+<header class="hx-header">
+  <span class="hx-brand"><span class="hx-logo" aria-hidden="true">H</span>
+  <span>HXWRT<small>Imou HX21</small></span></span>
+</header>
+<div class="hx-layout">
+<main class="hx-main" id="maincontent">

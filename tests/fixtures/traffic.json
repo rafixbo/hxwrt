@@ -1,0 +1,1 @@
+{"interfaces":[{"name":"br-lan","rx_bytes":1073741824,"rx_packets":900000,"tx_bytes":536870912,"tx_packets":700000},{"name":"wan","rx_bytes":2147483648,"rx_packets":1500000,"tx_bytes":268435456,"tx_packets":400000}]}

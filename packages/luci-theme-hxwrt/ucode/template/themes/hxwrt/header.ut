@@ -1,0 +1,27 @@
+{# HXWRT theme header (ucode, OpenWrt 24.10+ / 25.12).
+   Minimal by design: branding, stylesheet and the LuCI menu hook.
+   The heavy lifting lives in cascade.css. #}
+{% const media = theme_path ?? '/luci-static/hxwrt'; %}
+<!DOCTYPE html>
+<html lang="{{ lang ?? 'en' }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ title ?? 'HXWRT' }} - {{ hostname ?? 'HX21' }}</title>
+<link rel="stylesheet" href="{{ media }}/cascade.css">
+<link rel="icon" href="{{ media }}/logo.svg" type="image/svg+xml">
+</head>
+<body class="hxwrt">
+<header class="hx-header">
+  <a class="hx-brand" href="{{ url('admin/hxwrt/dashboard') }}">
+    <span class="hx-logo" aria-hidden="true">H</span>
+    <span>HXWRT<small>Imou HX21</small></span>
+  </a>
+  <span class="hx-spacer"></span>
+  <span class="hx-pill">{{ hostname ?? 'HX21' }}</span>
+</header>
+<div class="hx-layout">
+  <nav class="hx-sidebar" aria-label="Main">
+    {% include('themes/hxwrt/menu') %}
+  </nav>
+  <main class="hx-main" id="maincontent">
