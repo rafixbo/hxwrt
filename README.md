@@ -19,7 +19,7 @@ GL.iNet-grade friendliness, LuCI-grade power underneath, honest safety
 engineering for this exact router.
 
 [**▶ Live demo**](https://rafixbo.github.io/hxwrt/) ·
-[Install guide](docs/INSTALL.md) ·
+[Install guide](docs/INSTALL.md) · [Device identification](docs/DEVICE.md) · [Flashing guide](docs/FLASHING.md) ·
 [Features](docs/FEATURES.md) ·
 [Research](docs/RESEARCH.md) ·
 [Architecture](docs/ARCHITECTURE.md)
